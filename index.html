@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>ATAKAMA - Альтернативная Барахолка и Магазин</title>
+<!-- Google Analytics GA4 — аналитика (замени G-XXXXXXXXXX на свой ID) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-P3821106DQ"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-P3821106DQ');
+</script>
+
+<!-- DOMPurify — защита от XSS -->
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<!-- Supabase SDK -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- Leaflet — карта OpenStreetMap -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- Algolia InstantSearch — поиск -->
+<script src="https://cdn.jsdelivr.net/npm/algoliasearch@4/dist/algoliasearch-lite.umd.js"></script>
+<!-- EmailJS — отправка email без бэкенда -->
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<!-- hCaptcha — защита от ботов при регистрации -->
+<script src="https://js.hcaptcha.com/1/api.js" async defer></script>
+<!-- Novu — in-app уведомления (замени APP_ID на свой) -->
+<script>
+  (function(n,o,t,i,f){n[i]={};var m=['init','on'];n[i]._c=[];m.forEach(me=>n[i][me]=function(){n[i]._c.push([me,arguments])});var elt=o.createElement(f);elt.type='text/javascript';elt.async=true;elt.src=t+'?v='+(Math.random()*1000000|0);var before=o.getElementsByTagName(f)[0];before.parentNode.insertBefore(elt,before);
+  })(window,document,'https://web.novu.co/widgets.js','novuWidget','script');
+</script>
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="container">
+<header>
+  <h1 class="logo" onclick="goBackToBoard()">ATAKAMA</h1>
+  <div class="top-bar">
+    <div>
+      <input type="text" id="search-input" placeholder="Поиск по барахолке..." style="width:280px;" oninput="applyFilters()">
+      <button onclick="applyFilters()">Искать</button>
+    </div>
+    <div style="position:relative;">
+      <button class="fav-btn-header" onclick="openFavoritesModal()" style="position:relative;">♥ ИЗБРАННОЕ<span id="fav-count" class="fav-count" style="display:none;">0</span></button>
+    </div>
+    <div class="notif-wrapper">
+      <button class="notif-btn" onclick="toggleNotifPanel()">🔔 УВЕДЫ<span id="notif-count" class="notif-count">3</span></button>
+      <div class="notif-panel" id="notif-panel">
+        <div class="notif-panel-header"><span>Уведомления</span><span style="font-size:13px;cursor:pointer;color:#aaa;" onclick="clearNotifs()">Очистить все</span></div>
+        <div id="notif-list"></div>
+      </div>
+    </div>
+    <!-- Novu in-app уведомления -->
+    <div id="novu-mount" style="display:inline-block;vertical-align:middle;margin-left:5px;"></div>
+    <div><strong>Корзина:</strong> <span id="cart-count" style="color:#ff0000;font-weight:bold;font-size:24px;">0</span> шт.
+      <button onclick="viewCart()" style="border-color:#ff0000;margin-left:10px;">Оформить</button>
+    </div>
+  </div>
+</header>
+<marquee scrollamount="8">*** БАРАХОЛКА ОТКРЫТА! ТЕПЕРЬ МОЖНО ПРОДАВАТЬ СВОЙ ШМОТ И УСТРАИВАТЬ АУКЦИОНЫ *** ТОРГУЙТЕСЬ В ЛИЧКЕ *** СРОЧНО КУПЛЮ МАРТИНСЫ 43 РАЗМЕРА (ПИСАТЬ @PUNK_NOT_DEAD) *** КИДАЛЫ ИДУТ НА ДОСКУ ПОЗОРА ***</marquee>
+<div class="main-content">
+  <div class="sidebar">
+    <button class="btn-create-ad" onclick="tryCreateListing()">[+] ЗАПОСТИТЬ СВОЙ ШМОТ</button>
+    <h3>Каталог одежды</h3>
+    <ul>
+      <li><a href="#" onclick="resetFilters()">Все товары (Доска)</a></li>
+      <li><a href="#" style="color:#ff00ff;" onclick="filterByAuction()">🔥 Идут Аукционы</a></li>
+      <li><a href="#">Футболки / Мерч</a></li>
+      <li><a href="#">Штаны (Трубы)</a></li>
+      <li><a href="#">Обувь (Скейт / Гриндерсы)</a></li>
+      <li><a href="#">Кожанки / Косухи</a></li>
+      <li><a href="#">Ремни с клепками</a></li>
+    </ul>
+    <br>
+    <h3>Вход / Аккаунт</h3>
+    <div id="sidebar-auth-area"></div>
+  </div>
+  <div class="content-wrapper">
+
+    <!-- ДОСКА -->
+    <div id="board-view" style="display:block;">
+      <div class="filter-panel">
+        <div class="filter-group">
+          <label>Цена от (₴):</label>
+          <input type="number" id="fp-min" placeholder="0" style="width:80px;" oninput="applyFilters()">
+        </div>
+        <div class="filter-group">
+          <label>Цена до (₴):</label>
+          <input type="number" id="fp-max" placeholder="∞" style="width:80px;" oninput="applyFilters()">
+        </div>
+        <div class="filter-group">
+          <label>Состояние:</label>
+          <select id="fc-cond" onchange="applyFilters()">
+            <option value="">Все</option>
+            <option>НОВЬЕ</option><option>ИДЕАЛ</option><option>Б/У</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label>Город:</label>
+          <div class="city-search-wrapper">
+            <input type="text" id="fc-city" placeholder="Введи город..." oninput="showCityDropdown()" onblur="hideCityDropdown()" autocomplete="off">
+            <div class="city-dropdown" id="city-dropdown">
+              <div class="city-option" onmousedown="selectCity('')">Все города</div>
+              <div class="city-option" onmousedown="selectCity('Москва')">Москва</div>
+              <div class="city-option" onmousedown="selectCity('Питер')">Питер</div>
+              <div class="city-option" onmousedown="selectCity('Новосиб')">Новосиб</div>
+              <div class="city-option" onmousedown="selectCity('Киев')">Киев</div>
+              <div class="city-option" onmousedown="selectCity('Харьков')">Харьков</div>
+              <div class="city-option" onmousedown="selectCity('Одесса')">Одесса</div>
+              <div class="city-option" onmousedown="selectCity('Днепр')">Днепр</div>
+              <div class="city-option" onmousedown="selectCity('Львов')">Львов</div>
+            </div>
+          </div>
+        </div>
+        <div class="filter-group" style="justify-content:flex-end;">
+          <label>&nbsp;</label>
+          <button class="btn" style="border-color:#ff0000;background:#1a0000;font-size:14px;padding:6px 14px;" onclick="resetFilters()">✖ Сброс</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div class="toolbar-group">Найдено: <b style="color:#fff;" id="found-count">0</b> шмоток</div>
+        <div class="toolbar-group" id="algolia-search-wrap" style="flex-grow:1;max-width:340px;position:relative;display:none;">
+          <input type="text" id="algolia-input" placeholder="🔍 Мгновенный поиск..." style="width:100%;font-size:14px;padding:6px 10px;"
+            oninput="algoliaSearch(this.value)">
+          <div id="algolia-results" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:500;background:#02020a;border:2px solid #0033cc;max-height:280px;overflow-y:auto;box-shadow:4px 4px 0 #000033;"></div>
+        </div>
+        <div class="toolbar-group">
+          <label>Сортировка:</label>
+          <select id="sort-sel" onchange="applyFilters()">
+            <option value="new">По новизне</option>
+            <option value="price_asc">Дешевле</option>
+            <option value="price_desc">Дороже</option>
+            <option value="views">По просмотрам</option>
+          </select>
+        </div>
+      </div>
+      <div class="products" id="products-grid"></div>
+      <div class="history-section" id="history-section" style="display:none;">
+        <h4>⏱ НЕДАВНО СМОТРЕЛ:</h4>
+        <div class="history-scroll" id="history-scroll"></div>
+      </div>
+      <div class="pagination">
+        <button class="page-link">&laquo; Назад</button>
+        <button class="page-link active">1</button>
+        <button class="page-link">2</button>
+        <button class="page-link">3</button>
+        <button class="page-link">Вперед &raquo;</button>
+      </div>
+    </div>
+
+    <!-- ДЕТАЛЬНАЯ -->
+    <div id="detail-view">
+      <div class="back-btn-container"><button class="btn" style="background:#222;" onclick="goBackToBoard()">&laquo; В ГЛАВНОЕ НА ДОСКУ</button></div>
+      <div id="detail-content-area"></div>
+      <div class="similar-section">
+        <h3>Похожие товары:</h3>
+        <div class="similar-grid" id="similar-grid"></div>
+      </div>
+    </div>
+
+    <!-- ПРОФИЛЬ -->
+    <div id="profile-view">
+      <div class="back-btn-container"><button class="btn" style="background:#222;" onclick="goBackToBoard()">&laquo; В ГЛАВНОЕ НА ДОСКУ</button></div>
+      <div id="profile-content-area"></div>
+    </div>
+  </div>
+
+  <!-- ПРАВАЯ ПАНЕЛЬ: ЛЕНТА + ЧАТ -->
+  <div class="right-panel" id="right-panel">
+    <div class="rp-tabs">
+      <button class="rp-tab active" onclick="switchRpTab('activity')">📡 ЛЕНТА</button>
+      <button class="rp-tab" onclick="switchRpTab('chat')">💬 ЛС <span id="chat-unread-badge" style="color:#ff0000;font-size:11px;"></span></button>
+    </div>
+
+    <!-- ЛЕНТА АКТИВНОСТИ -->
+    <div class="rp-panel active" id="rp-activity">
+      <div style="padding:8px 14px;border-bottom:1px dashed #0a0a1a;display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:11px;color:#444;font-family:'Courier New';">ОБНОВЛЯЕТСЯ В РЕЖ. РЕАЛЬНОГО ВРЕМЕНИ</span>
+        <span id="live-dot" style="width:8px;height:8px;background:#00ff00;display:inline-block;border-radius:50%;box-shadow:0 0 4px #00ff00;animation:liveBlink 1.5s ease-in-out infinite;"></span>
+      </div>
+      <div class="activity-feed" id="activity-feed"></div>
+    </div>
+
+    <!-- ЧАТ/ЛС -->
+    <div class="rp-panel" id="rp-chat">
+      <div id="chat-list-view" style="display:flex;flex-direction:column;flex-grow:1;min-height:0;overflow:hidden;">
+        <div style="padding:8px 14px;border-bottom:1px dashed #0a0a1a;font-size:11px;color:#444;font-family:'Courier New';flex-shrink:0;">ЛИЧНЫЕ СООБЩЕНИЯ</div>
+        <div class="chat-list" id="chat-list"></div>
+      </div>
+      <div class="chat-window" id="chat-window">
+        <div class="chat-window-header">
+          <button class="chat-back-btn" onclick="closeChatWindow()">‹</button>
+          <span id="chat-window-nick" style="font-weight:bold;color:#00aaff;font-size:14px;"></span>
+          <span class="online-dot" id="chat-online-dot" style="margin-left:4px;"></span>
+        </div>
+        <div class="chat-messages" id="chat-messages"></div>
+        <div class="chat-input-area">
+          <button class="chat-photo-btn" onclick="document.getElementById('chat-photo-input').click()" title="Прикрепить фото">📎</button>
+          <input type="file" id="chat-photo-input" accept="image/*" style="display:none;" onchange="attachChatPhoto(this)">
+          <input type="text" id="chat-input" placeholder="Пиши..." onkeydown="if(event.key==='Enter')sendChatMsg()">
+          <button onclick="sendChatMsg()" style="background:#001144;border-color:#0033cc;min-width:34px;">▶</button>
+        </div>
+        <div id="chat-photo-preview" style="display:none;padding:4px 10px 6px;background:#01010a;border-top:1px dashed #000044;font-size:12px;color:#00aaff;display:flex;align-items:center;gap:8px;">
+          <span id="chat-photo-name"></span>
+          <button onclick="clearChatPhoto()" style="background:none;border:none;color:#ff4444;padding:0;font-size:14px;cursor:pointer;min-width:auto;">✖</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<footer>
+  <p>Copyright © 2005-2026 ATAKAMA WEAR & FLEA MARKET. Все права защищены.<br>
+  <a href="#" onclick="showRules()">Официальные Правила</a> | <a href="#" onclick="showScammers()" style="color:#ff0000;font-weight:bold;">ДОСКА ПОЗОРА (КИДАЛЫ)</a> | <a href="#" onclick="openForumModal()">Форум</a></p>
+  <p style="margin-top:15px;">Оптимизировано для суровых Full HD мониторов 1920x1080.</p>
+</footer>
+</div>
+
+<!-- МОДАЛКА -->
+<div id="custom-modal-overlay">
+  <div id="custom-modal-box">
+    <div class="modal-header"><span id="modal-title">Системное сообщение</span><button class="modal-close" onclick="closeModal()">X</button></div>
+    <div class="modal-body" id="modal-content"></div>
+    <div class="modal-footer" id="modal-footer"></div>
+  </div>
+</div>
+
+<!-- ФОРУМ -->
+<div id="forum-modal-overlay">
+  <div id="forum-modal-box">
+    <div class="forum-modal-header">
+      <span id="forum-modal-title">💬 ФОРУМ ATAKAMA</span>
+      <button class="forum-modal-close" onclick="closeForumModal()">X</button>
+    </div>
+    <div class="forum-modal-body" id="forum-modal-body"></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
