@@ -1,5 +1,3 @@
-
-
 /* ===== ШАГ 1: ИНИЦИАЛИЗАЦИЯ SUPABASE ===== */
 const SUPABASE_URL      = 'https://idbnahwqwfxepxzddedi.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_riwhJfWGbIfg_XIN_RzS8Q_EjUgPEjM';
@@ -27,16 +25,16 @@ function sanitize(str) {
   return DOMPurify.sanitize(str, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
 }
 
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const _db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 /* Текущий авторизованный пользователь */
 let currentUser        = null; // { username, id, email }
 let currentUserProfile = null; // профиль из таблицы users
 
 /* ===== ШАГ 2: СЛУШАТЕЛЬ СЕССИИ ===== */
-supabase.auth.onAuthStateChange(async (event, session) => {
+_db.auth.onAuthStateChange(async (event, session) => {
   if (session?.user) {
-    const { data: profile } = await supabase
+    const { data: profile } = await _db
       .from('users')
       .select('*')
       .eq('id', session.user.id)
@@ -130,7 +128,7 @@ async function tryLogin() {
 
   /* Ищем email по нику в таблице users */
   try {
-    const { data: profile, error: findErr } = await supabase
+    const { data: profile, error: findErr } = await _db
       .from('users')
       .select('email')
       .eq('username', nick)
@@ -140,7 +138,7 @@ async function tryLogin() {
       return showSystemMessage('Ошибка', `Пользователь <b>@${nick}</b> не найден. Зарегайся!`);
     }
 
-    const { error } = await supabase.auth.signInWithPassword({
+    const { error } = await _db.auth.signInWithPassword({
       email:    profile.email,
       password: pass
     });
@@ -171,7 +169,7 @@ async function tryRegister() {
   }
 
   try {
-    const { data, error } = await supabase.auth.signUp({
+    const { data, error } = await _db.auth.signUp({
       email,
       password: pass,
       options: { data: { username: nick } }
@@ -187,7 +185,7 @@ async function tryRegister() {
 
     /* Обновляем аватар если был загружен */
     if (avatarUrl && data.user) {
-      await supabase.from('users').update({ avatar_url: avatarUrl }).eq('id', data.user.id);
+      await _db.from('users').update({ avatar_url: avatarUrl }).eq('id', data.user.id);
     }
 
     closeModal();
@@ -199,7 +197,7 @@ async function tryRegister() {
 
 /* --- Выход --- */
 async function logoutUser() {
-  await supabase.auth.signOut();
+  await _db.auth.signOut();
   currentUser        = null;
   currentUserProfile = null;
   renderSidebarAuth();
@@ -395,7 +393,7 @@ async function submitCreateListing() {
 
   try {
     /* ШАГ 4: INSERT товара в таблицу products */
-    const { data: product, error: prodErr } = await supabase
+    const { data: product, error: prodErr } = await _db
       .from('products')
       .insert({
         title,
@@ -423,7 +421,7 @@ async function submitCreateListing() {
         image_url:  url,
         sort_order: i
       }));
-      await supabase.from('product_images').insert(imgRows);
+      await _db.from('product_images').insert(imgRows);
     }
 
     /* Добавляем в локальный массив для немедленного отображения */
@@ -497,7 +495,7 @@ function previewImages(input) {
  */
 async function loadProductsFromDB(filters = {}) {
   try {
-    let query = supabase
+    let query = _db
       .from('products')
       .select(`
         *,
@@ -562,7 +560,7 @@ async function loadProductByIdFromDB(id) {
     /* Числовой ID — локальные данные */
     if (typeof id === 'number') return null;
 
-    const { data: p, error } = await supabase
+    const { data: p, error } = await _db
       .from('products')
       .select(`
         *,
@@ -579,7 +577,7 @@ async function loadProductByIdFromDB(id) {
     if (error) throw error;
 
     /* Инкрементируем просмотры */
-    await supabase.from('products').update({ views: (p.views || 0) + 1 }).eq('id', id);
+    await _db.from('products').update({ views: (p.views || 0) + 1 }).eq('id', id);
 
     return {
       id:          p.id,
@@ -857,7 +855,7 @@ async function saveEditProfile() {
   if (currentUser.id) {
     const updates = { city: u.city, bio: u.bio };
     if (newAvatarUrl) updates.avatar_url = newAvatarUrl;
-    await supabase.from('users').update(updates).eq('id', currentUser.id);
+    await _db.from('users').update(updates).eq('id', currentUser.id);
   }
 
   if (newNick !== currentUser.username && !usersDB[newNick]) {
@@ -1189,7 +1187,7 @@ async function submitComment(pid) {
   /* Сохраняем в Supabase если UUID */
   if (currentUser.id && typeof pid !== 'number') {
     try {
-      await supabase.from('comments').insert({
+      await _db.from('comments').insert({
         product_id: pid,
         author_id:  currentUser.id,
         text
@@ -2635,9 +2633,9 @@ toggleRegForm = function() {
 /* ===== ИНИЦИАЛИЗАЦИЯ ===== */
 document.addEventListener('DOMContentLoaded', async () => {
   /* Проверяем сессию при загрузке */
-  const { data: { session } } = await supabase.auth.getSession();
+  const { data: { session } } = await _db.auth.getSession();
   if (session?.user) {
-    const { data: profile } = await supabase
+    const { data: profile } = await _db
       .from('users')
       .select('*')
       .eq('id', session.user.id)
